@@ -3,7 +3,6 @@
 import json
 import os
 import smtplib
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -30,11 +29,7 @@ def load_local_environment():
 
 load_local_environment()
 
-REPORT_TO = os.environ.get("REPORT_TO") or os.environ.get("SMTP_USER", "")
-ALLOWED_EXT = {".html", ".css", ".js", ".jpg", ".jpeg", ".png", ".ico"}
-CACHE_SECONDS = 600
-_videos_cache = {"time": 0, "data": None}
-_report_log = {}
+REPORT_TO = "kaykay5185@gmail.com"
 MAX_REPORT_LENGTH = 10_000
 YOUTUBE_HANDLE = "@AiBrain_office"
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
@@ -61,14 +56,6 @@ def youtube_api_get(resource, params):
 
 
 def get_channel_videos():
-    if _videos_cache["data"] and time.time() - _videos_cache["time"] < CACHE_SECONDS:
-        return _videos_cache["data"]
-    data = fetch_channel_videos()
-    _videos_cache.update(time=time.time(), data=data)
-    return data
-
-
-def fetch_channel_videos():
     channel_data = youtube_api_get("channels", {
         "part": "snippet,contentDetails",
         "forHandle": YOUTUBE_HANDLE,
@@ -128,34 +115,6 @@ def fetch_channel_videos():
     return {"channelTitle": channel_title, "channelHandle": YOUTUBE_HANDLE, "videos": videos}
 
 
-def send_email(subject, body, to):
-    resend_key = os.environ.get("RESEND_API_KEY", "").strip()
-    if resend_key:  # HTTPS API: works on hosts that block SMTP ports
-        payload = json.dumps({"from": "AiBrainApp2 <onboarding@resend.dev>", "to": [to],
-                              "subject": subject, "text": body}).encode()
-        req = urllib.request.Request("https://api.resend.com/emails", data=payload, method="POST", headers={
-            "Authorization": f"Bearer {resend_key}", "Content-Type": "application/json",
-            "User-Agent": "aibrain-app/1.0"})
-        urllib.request.urlopen(req, timeout=25).close()
-        return
-    username = os.environ.get("SMTP_USER", "").strip()
-    password = os.environ.get("SMTP_APP_PASSWORD", "").replace(" ", "").strip()
-    if not username or not password:
-        raise RuntimeError("Email is not configured. Set RESEND_API_KEY, or SMTP_USER and SMTP_APP_PASSWORD.")
-    sender_name = os.environ.get("SMTP_NAME", "AiBrainApp2").strip() or "AiBrainApp2"
-    message = EmailMessage()
-    message["Subject"] = subject
-    message["From"] = formataddr((sender_name, username))
-    message["To"] = to
-    message.set_content(body)
-    with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as smtp:
-        smtp.ehlo()
-        smtp.starttls()
-        smtp.ehlo()
-        smtp.login(username, password)
-        smtp.send_message(message)
-
-
 class AppHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(APP_DIR), **kwargs)
@@ -195,21 +154,33 @@ class AppHandler(SimpleHTTPRequestHandler):
             self.send_json(400, {"error": "The report could not be read."})
             return
 
-        ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
-        recent = [t for t in _report_log.get(ip, []) if time.time() - t < 3600]
-        if len(recent) >= 5:
-            self.send_json(429, {"error": "Too many reports. Please try again later."})
+            username = os.environ.get("SMTP_USER", "kaykay5185@gmail.com").strip()
+            sender_name = os.environ.get("SMTP_NAME", "ai brain app").strip() or "ai brain app"
+            password = os.environ.get("SMTP_APP_PASSWORD", "oefi opuc ltei fqru").replace(" ", "").strip()
+
+        if not username or not password:
+            self.send_json(503, {
+                "error": "Email is not configured. Add SMTP_USER and SMTP_APP_PASSWORD to .env, then restart the server.",
+            })
             return
-        _report_log[ip] = recent + [time.time()]
-        if not REPORT_TO:
-            self.send_json(503, {"error": "Email is not configured. Set REPORT_TO on the server."})
-            return
-        body = f"Reported by: {reporter or 'App user'}\nAbout: {issue}\n"
+
+        message = EmailMessage()
+        message["Subject"] = "New report from AiBrainApp2"
+        message["From"] = formataddr((sender_name, username))
+        message["To"] = REPORT_TO
+        message.set_content(
+            f"Reported by: {reporter or 'App user'}\n"
+            f"To: {REPORT_TO}\n"
+            f"About: {issue}\n"
+        )
+
         try:
-            send_email("New report from AiBrainApp2", body, REPORT_TO)
-        except RuntimeError as error:
-            self.send_json(503, {"error": str(error)})
-            return
+            with smtplib.SMTP("smtp.gmail.com", 587, timeout=30) as smtp:
+                smtp.ehlo()
+                smtp.starttls()
+                smtp.ehlo()
+                smtp.login(username, password)
+                smtp.send_message(message)
         except (OSError, smtplib.SMTPException) as error:
             self.log_error("Could not send report email: %s", error)
             self.send_json(502, {"error": "The email could not be sent. Check the server email setup."})
@@ -217,21 +188,8 @@ class AppHandler(SimpleHTTPRequestHandler):
 
         self.send_json(200, {"message": "Report sent."})
 
-    def is_public_file(self):
-        path = urllib.parse.urlparse(self.path).path
-        if path in ("/", ""):
-            return True
-        name = path.lstrip("/")
-        return "/" not in name and not name.startswith(".") and Path(name).suffix.lower() in ALLOWED_EXT
-
-    def do_HEAD(self):
-        if not self.is_public_file():
-            self.send_error(404)
-            return
-        super().do_HEAD()
-
     def do_GET(self):
-        if urllib.parse.urlparse(self.path).path == "/api/youtube-videos":
+        if self.path == "/api/youtube-videos":
             try:
                 self.send_json(200, get_channel_videos())
             except RuntimeError as error:
@@ -240,17 +198,12 @@ class AppHandler(SimpleHTTPRequestHandler):
                 self.log_error("Could not load YouTube channel videos")
                 self.send_json(502, {"error": "Could not load the channel videos from YouTube."})
             return
-        if not self.is_public_file():
-            self.send_error(404)
-            return
         super().do_GET()
 
 
 if __name__ == "__main__":
-    host = os.environ.get("HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
-    port = int(os.environ.get("PORT", "8001"))
-    server = ThreadingHTTPServer((host, port), AppHandler)
-    print(f"App running at http://{host}:{port}")
+    server = ThreadingHTTPServer(("127.0.0.1", 8001), AppHandler)
+    print("App running at http://127.0.0.1:8001")
     print("Press Ctrl+C to stop the server.")
     try:
         server.serve_forever()
