@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: aibrain-app
+    runtime: python
+    plan: free
+    buildCommand: "echo no build needed"
+    startCommand: python server.py
+    envVars:
+      - key: YOUTUBE_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: REPORT_TO
+        sync: false

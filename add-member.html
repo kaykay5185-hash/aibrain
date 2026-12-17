@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Add member | Chanel App</title>
+    <link rel="stylesheet" href="css.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html">Home</a>
+        <a href="about.html">About</a>
+        <a href="teamate.html">Team members</a>
+        <a href="report.html">Report</a>
+    </nav>
+    <main class="page-layout">
+        <h1 style="color:#fff">Add a member</h1>
+        <form id="add-member-form">
+            <input id="member-name" type="text" placeholder="Member name" required maxlength="60">
+            <button type="submit">Add</button>
+        </form>
+        <div id="member-list" class="team-list"></div>
+    </main>
+    <script>
+        document.querySelector("#add-member-form").addEventListener("submit", (e) => {
+            e.preventDefault();
+            const input = document.querySelector("#member-name");
+            const card = document.createElement("div");
+            card.className = "team";
+            const h = document.createElement("h3");
+            h.textContent = input.value.trim();
+            card.append(h);
+            document.querySelector("#member-list").append(card);
+            input.value = "";
+        });
+    </script>
+</body>
+</html>

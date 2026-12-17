@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Report | Chanel App</title>
+    <link rel="stylesheet" href="css.css">
+</head>
+<body>
+    <nav class="navbar">
+        <a href="index.html">Home</a>
+        <a href="about.html">About</a>
+        <a href="teamate.html">Team members</a>
+        <a href="report.html">Report</a>
+    </nav>
+    <main class="page-layout">
+        <section class="report-section">
+            <h1>Report a problem</h1>
+            <p>Describe the problem and the server will email it when you submit.</p>
+            <form id="report-form">
+                <label for="reporter">Your name (optional)</label>
+                <input id="reporter" name="reporter" type="text" maxlength="100">
+                <label for="issue">Your report</label>
+                <textarea id="issue" name="issue" rows="6" required></textarea>
+                <button type="submit">Send report</button>
+            </form>
+            <p id="report-status" class="form-note" role="status" aria-live="polite"></p>
+            </section>
+    </main>
+    <script src="js.js"></script>
+</body>
+</html>
